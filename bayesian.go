@@ -1,14 +1,9 @@
 package bayesian
 
 import (
-	"encoding/gob"
 	"errors"
 	"io"
-	"math"
-	"os"
-	"path/filepath"
 	"sync"
-	"sync/atomic"
 )
 
 // defaultProb is the tiny non-zero probability that a word
@@ -30,10 +25,10 @@ var ErrAlreadyConverted = errors.New("cannot add class after TF-IDF conversion")
 // C = {C_1, ..., C_n}. You should define your classes as a
 // set of constants, for example as follows:
 //
-//    const (
-//        Good Class = "Good"
-//        Bad Class = "Bad
-//    )
+//	const (
+//	    Good Class = "Good"
+//	    Bad Class = "Bad
+//	)
 //
 // Class values should be unique.
 type Class string
@@ -73,253 +68,119 @@ type classData struct {
 }
 
 // newClassData creates a new empty classData node.
-func newClassData() *classData {
-	return &classData{
-		Freqs:   make(map[string]float64),
-		FreqTfs: make(map[string][]float64),
-	}
-}
+func newClassData() *classData { _ = "STUB: not implemented"; return nil }
 
 // getWordProb returns P(W|C_j) -- the probability of seeing
 // a particular word W in a document of this class.
 // Uses Laplace smoothing (add-one smoothing) to handle unseen words:
 // P(W|C) = (count(W,C) + 1) / (total_words_in_C + vocabulary_size)
-func (d *classData) getWordProb(word string) float64 {
-	vocab := len(d.Freqs)
-	if d.Total == 0 || vocab == 0 {
-		return defaultProb
-	}
-	value := d.Freqs[word] // 0 if not found
-	return (value + 1) / (float64(d.Total) + float64(vocab))
-}
+func (d *classData) getWordProb(word string) float64 { _ = "STUB: not implemented"; return 0 }
+
+// 0 if not found
 
 // newClassifier is the internal constructor that creates a classifier.
 // The classes provided should be at least 2 in number and unique,
 // or this function will panic.
-func newClassifier(tfIdf bool, classes []Class) *Classifier {
-	n := len(classes)
-	if n < 2 {
-		panic("provide at least two classes")
-	}
+func newClassifier(tfIdf bool, classes []Class) *Classifier { _ = "STUB: not implemented"; return nil }
 
-	// check uniqueness
-	check := make(map[Class]struct{}, n)
-	for _, class := range classes {
-		check[class] = struct{}{}
-	}
-	if len(check) != n {
-		panic("classes must be unique")
-	}
-
-	c := &Classifier{
-		Classes: classes,
-		datas:   make(map[Class]*classData, n),
-		tfIdf:   tfIdf,
-	}
-	for _, class := range classes {
-		c.datas[class] = newClassData()
-	}
-	return c
-}
+// check uniqueness
 
 // NewClassifierTfIdf returns a new TF-IDF classifier. The classes provided
 // should be at least 2 in number and unique, or this method will panic.
-func NewClassifierTfIdf(classes ...Class) *Classifier {
-	return newClassifier(true, classes)
-}
+func NewClassifierTfIdf(classes ...Class) *Classifier { _ = "STUB: not implemented"; return nil }
 
 // NewClassifier returns a new classifier. The classes provided
 // should be at least 2 in number and unique, or this method will panic.
-func NewClassifier(classes ...Class) *Classifier {
-	return newClassifier(false, classes)
-}
+func NewClassifier(classes ...Class) *Classifier { _ = "STUB: not implemented"; return nil }
 
 // NewClassifierFromFile loads an existing classifier from
 // file. The classifier was previously saved with a call
 // to c.WriteToFile(string).
 func NewClassifierFromFile(name string) (c *Classifier, err error) {
-	file, err := os.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-
-	return NewClassifierFromReader(file)
+	_ = "STUB: not implemented"
+	return nil, nil
 }
 
 // NewClassifierFromReader: This actually does the deserializing of a Gob encoded classifier
 func NewClassifierFromReader(r io.Reader) (c *Classifier, err error) {
-	dec := gob.NewDecoder(r)
-	w := new(serializableClassifier)
-	err = dec.Decode(w)
-
-	return &Classifier{
-		Classes:         w.Classes,
-		learned:         w.Learned,
-		seen:            int32(w.Seen),
-		datas:           w.Datas,
-		tfIdf:           w.TfIdf,
-		DidConvertTfIdf: w.DidConvertTfIdf,
-		// mu is zero-valued and ready to use
-	}, err
+	_ = "STUB: not implemented"
+	return nil, nil
 }
+
+// mu is zero-valued and ready to use
 
 // AddClass adds a new class to the classifier dynamically.
 // Returns ErrClassExists if the class already exists, or
 // ErrAlreadyConverted if the classifier has been converted to TF-IDF.
 // This method is safe for concurrent use.
-func (c *Classifier) AddClass(class Class) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (c *Classifier) AddClass(class Class) error { _ = "STUB: not implemented"; return nil }
 
-	// Check if TF-IDF conversion has happened
-	if c.DidConvertTfIdf {
-		return ErrAlreadyConverted
-	}
+// Check if TF-IDF conversion has happened
 
-	// Check if class already exists
-	if _, exists := c.datas[class]; exists {
-		return ErrClassExists
-	}
-
-	c.Classes = append(c.Classes, class)
-	c.datas[class] = newClassData()
-	return nil
-}
+// Check if class already exists
 
 // getPriors returns the prior probabilities for the
 // classes provided -- P(C_j).
 // Uses Laplace smoothing to ensure no prior is zero:
 // P(C_j) = (count_j + 1) / (total + num_classes)
-func (c *Classifier) getPriors() (priors []float64) {
-	n := len(c.Classes)
-	priors = make([]float64, n)
-	sum := 0
-	for index, class := range c.Classes {
-		total := c.datas[class].Total
-		priors[index] = float64(total)
-		sum += total
-	}
-	// Apply Laplace smoothing to priors to avoid log(0)
-	floatN := float64(n)
-	floatSum := float64(sum)
-	for i := 0; i < n; i++ {
-		priors[i] = (priors[i] + 1) / (floatSum + floatN)
-	}
-	return
-}
+func (c *Classifier) getPriors() (priors []float64) { _ = "STUB: not implemented"; return nil }
+
+// Apply Laplace smoothing to priors to avoid log(0)
 
 // Learned returns the number of documents ever learned
 // in the lifetime of this classifier.
 func (c *Classifier) Learned() int {
-	return c.learned
+	_ = "STUB: not implemented"
+
+	// Seen returns the number of documents ever classified
+	// in the lifetime of this classifier.
+	return 0
 }
 
-// Seen returns the number of documents ever classified
-// in the lifetime of this classifier.
-func (c *Classifier) Seen() int {
-	return int(atomic.LoadInt32(&c.seen))
-}
-
+func (c *Classifier) Seen() int { _ = "STUB: not implemented"; return 0 }
 
 // IsTfIdf returns true if we are a classifier of type TfIdf
 func (c *Classifier) IsTfIdf() bool {
-	return c.tfIdf
+	_ = "STUB: not implemented"
+
+	// WordCount returns the number of words counted for
+	// each class in the lifetime of the classifier.
+	// This method is safe for concurrent use.
+	return false
 }
 
-// WordCount returns the number of words counted for
-// each class in the lifetime of the classifier.
-// This method is safe for concurrent use.
-func (c *Classifier) WordCount() (result []int) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	result = make([]int, len(c.Classes))
-	for inx, class := range c.Classes {
-		data := c.datas[class]
-		result[inx] = data.Total
-	}
-	return
-}
+func (c *Classifier) WordCount() (result []int) { _ = "STUB: not implemented"; return nil }
 
 // Observe should be used when word-frequencies have been already been learned
 // externally (e.g., hadoop).
 // This method is safe for concurrent use.
 func (c *Classifier) Observe(word string, count int, which Class) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	data := c.datas[which]
-	data.Freqs[word] += float64(count)
-	data.Total += count
+	_ = "STUB: not implemented"
+	return
 }
 
 // Learn will accept new training documents for
 // supervised learning.
 // This method is safe for concurrent use.
-func (c *Classifier) Learn(document []string, which Class) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (c *Classifier) Learn(document []string, which Class) { _ = "STUB: not implemented"; return }
 
-	// If we are a tfidf classifier we first need to get terms as
-	// terms frequency and store that to work out the idf part later
-	// in ConvertToIDF().
-	if c.tfIdf {
-		if c.DidConvertTfIdf {
-			panic("Cannot call ConvertTermsFreqToTfIdf more than once. Reset and relearn to reconvert.")
-		}
+// If we are a tfidf classifier we first need to get terms as
+// terms frequency and store that to work out the idf part later
+// in ConvertToIDF().
 
-		// Term Frequency: word count in document / document length
-		docTf := make(map[string]float64)
-		for _, word := range document {
-			docTf[word]++
-		}
+// Term Frequency: word count in document / document length
 
-		docLen := float64(len(document))
-
-		for wIndex, wCount := range docTf {
-			docTf[wIndex] = wCount / docLen
-			// add the TF sample, after training we can get IDF values.
-			c.datas[which].FreqTfs[wIndex] = append(c.datas[which].FreqTfs[wIndex], docTf[wIndex])
-		}
-
-	}
-
-	data := c.datas[which]
-	for _, word := range document {
-		data.Freqs[word]++
-		data.Total++
-	}
-	c.learned++
-}
+// add the TF sample, after training we can get IDF values.
 
 // ConvertTermsFreqToTfIdf uses all the TF samples for the class and converts
 // them to TF-IDF https://en.wikipedia.org/wiki/Tf%E2%80%93idf
 // once we have finished learning all the classes and have the totals.
 // This method is safe for concurrent use.
-func (c *Classifier) ConvertTermsFreqToTfIdf() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (c *Classifier) ConvertTermsFreqToTfIdf() { _ = "STUB: not implemented"; return }
 
-	if c.DidConvertTfIdf {
-		panic("Cannot call ConvertTermsFreqToTfIdf more than once. Reset and relearn to reconvert.")
-	}
+// we always want a positive TF-IDF score.
 
-	for className := range c.datas {
-		for wIndex := range c.datas[className].FreqTfs {
-			tfIdfAdder := float64(0)
-
-			for tfSampleIndex := range c.datas[className].FreqTfs[wIndex] {
-				// we always want a positive TF-IDF score.
-				tf := c.datas[className].FreqTfs[wIndex][tfSampleIndex]
-				c.datas[className].FreqTfs[wIndex][tfSampleIndex] = math.Log1p(tf) * math.Log1p(float64(c.learned)/float64(c.datas[className].Total))
-				tfIdfAdder += c.datas[className].FreqTfs[wIndex][tfSampleIndex]
-			}
-			// convert the 'counts' to TF-IDF's
-			c.datas[className].Freqs[wIndex] = tfIdfAdder
-		}
-	}
-
-	c.DidConvertTfIdf = true
-}
+// convert the 'counts' to TF-IDF's
 
 // LogScores produces "log-likelihood"-like scores that can
 // be used to classify documents into classes.
@@ -342,39 +203,19 @@ func (c *Classifier) ConvertTermsFreqToTfIdf() {
 // floating point underflow and is relatively safe to use.
 // This method is safe for concurrent use.
 func (c *Classifier) LogScores(document []string) (scores []float64, inx int, strict bool) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-
-	if c.tfIdf && !c.DidConvertTfIdf {
-		panic("Using a TF-IDF classifier. Please call ConvertTermsFreqToTfIdf before calling LogScores.")
-	}
-
-	n := len(c.Classes)
-	scores = make([]float64, n)
-	priors := c.getPriors()
-
-	// calculate the score for each class
-	for index, class := range c.Classes {
-		data := c.datas[class]
-		score := math.Log(priors[index])
-		for _, word := range document {
-			score += math.Log(data.getWordProb(word))
-		}
-		scores[index] = score
-	}
-	inx, strict = findMax(scores)
-	atomic.AddInt32(&c.seen, 1)
-	return scores, inx, strict
+	_ = "STUB: not implemented"
+	return nil, 0, false
 }
+
+// calculate the score for each class
 
 // Classify returns the most likely class for the given document
 // along with the log scores and whether the classification is strict.
 // This is a convenience wrapper around LogScores that returns the
 // Class directly instead of an index.
 func (c *Classifier) Classify(document []string) (class Class, scores []float64, strict bool) {
-	scores, inx, strict := c.LogScores(document)
-	class = c.Classes[inx]
-	return
+	_ = "STUB: not implemented"
+	return *new(Class), nil, false
 }
 
 // ProbScores works the same as LogScores, but delivers
@@ -392,52 +233,22 @@ func (c *Classifier) Classify(document []string) (class Class, scores []float64,
 // for all classes (1/n each).
 // This method is safe for concurrent use.
 func (c *Classifier) ProbScores(doc []string) (scores []float64, inx int, strict bool) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-
-	if c.tfIdf && !c.DidConvertTfIdf {
-		panic("Using a TF-IDF classifier. Please call ConvertTermsFreqToTfIdf before calling ProbScores.")
-	}
-	n := len(c.Classes)
-	scores = make([]float64, n)
-	priors := c.getPriors()
-	sum := float64(0)
-	// calculate the score for each class
-	for index, class := range c.Classes {
-		data := c.datas[class]
-		score := priors[index]
-		for _, word := range doc {
-			score *= data.getWordProb(word)
-		}
-		scores[index] = score
-		sum += score
-	}
-	// Handle underflow: if sum is 0, all scores underflowed
-	// Return equal probabilities to avoid NaN
-	if sum == 0 {
-		equal := 1.0 / float64(n)
-		for i := 0; i < n; i++ {
-			scores[i] = equal
-		}
-		strict = false
-	} else {
-		for i := 0; i < n; i++ {
-			scores[i] /= sum
-		}
-		inx, strict = findMax(scores)
-	}
-	atomic.AddInt32(&c.seen, 1)
-	return scores, inx, strict
+	_ = "STUB: not implemented"
+	return nil, 0, false
 }
+
+// calculate the score for each class
+
+// Handle underflow: if sum is 0, all scores underflowed
+// Return equal probabilities to avoid NaN
 
 // ClassifyProb returns the most likely class for the given document
 // along with the probability scores and whether the classification is strict.
 // This is a convenience wrapper around ProbScores that returns the
 // Class directly instead of an index.
 func (c *Classifier) ClassifyProb(document []string) (class Class, scores []float64, strict bool) {
-	scores, inx, strict := c.ProbScores(document)
-	class = c.Classes[inx]
-	return
+	_ = "STUB: not implemented"
+	return *new(Class), nil, false
 }
 
 // SafeProbScores works the same as ProbScores, but is
@@ -456,90 +267,31 @@ func (c *Classifier) ClassifyProb(document []string) (class Class, scores []floa
 // log-domain scores using the log-sum-exp trick for numerical stability.
 // This method is safe for concurrent use.
 func (c *Classifier) SafeProbScores(doc []string) (scores []float64, inx int, strict bool, err error) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-
-	if c.tfIdf && !c.DidConvertTfIdf {
-		panic("Using a TF-IDF classifier. Please call ConvertTermsFreqToTfIdf before calling SafeProbScores.")
-	}
-
-	n := len(c.Classes)
-	scores = make([]float64, n)
-	logScores := make([]float64, n)
-	priors := c.getPriors()
-	sum := float64(0)
-
-	// calculate the score for each class
-	for index, class := range c.Classes {
-		data := c.datas[class]
-		score := priors[index]
-		logScore := math.Log(priors[index])
-		for _, word := range doc {
-			p := data.getWordProb(word)
-			score *= p
-			logScore += math.Log(p)
-		}
-		scores[index] = score
-		logScores[index] = logScore
-		sum += score
-	}
-
-	// Get the winner from log-domain (always reliable)
-	logInx, logStrict := findMax(logScores)
-
-	// Check for underflow: if sum is 0 or prob-domain disagrees with log-domain
-	if sum == 0 {
-		// Complete underflow - use log-sum-exp to recover probabilities
-		err = ErrUnderflow
-		scores = logScoresToProbs(logScores)
-		inx, strict = logInx, logStrict
-	} else {
-		for i := 0; i < n; i++ {
-			scores[i] /= sum
-		}
-		inx, strict = findMax(scores)
-
-		// Detect partial underflow - when prob and log domains disagree
-		if inx != logInx || strict != logStrict {
-			err = ErrUnderflow
-			// Use log-domain results as they're more reliable
-			scores = logScoresToProbs(logScores)
-			inx, strict = logInx, logStrict
-		}
-	}
-
-	atomic.AddInt32(&c.seen, 1)
-	return scores, inx, strict, err
+	_ = "STUB: not implemented"
+	return nil, 0, false, nil
 }
+
+// calculate the score for each class
+
+// Get the winner from log-domain (always reliable)
+
+// Check for underflow: if sum is 0 or prob-domain disagrees with log-domain
+
+// Complete underflow - use log-sum-exp to recover probabilities
+
+// Detect partial underflow - when prob and log domains disagree
+
+// Use log-domain results as they're more reliable
 
 // logScoresToProbs converts log-domain scores to probabilities
 // using the log-sum-exp trick for numerical stability.
-func logScoresToProbs(logScores []float64) []float64 {
-	n := len(logScores)
-	probs := make([]float64, n)
+func logScoresToProbs(logScores []float64) []float64 { _ = "STUB: not implemented"; return nil }
 
-	// Find max for numerical stability
-	maxLog := logScores[0]
-	for i := 1; i < n; i++ {
-		if logScores[i] > maxLog {
-			maxLog = logScores[i]
-		}
-	}
+// Find max for numerical stability
 
-	// Compute exp(log - max) and sum
-	sum := 0.0
-	for i := 0; i < n; i++ {
-		probs[i] = math.Exp(logScores[i] - maxLog)
-		sum += probs[i]
-	}
+// Compute exp(log - max) and sum
 
-	// Normalize
-	for i := 0; i < n; i++ {
-		probs[i] /= sum
-	}
-
-	return probs
-}
+// Normalize
 
 // ClassifySafe returns the most likely class for the given document
 // along with the probability scores, whether the classification is strict,
@@ -547,9 +299,8 @@ func logScoresToProbs(logScores []float64) []float64 {
 // This is a convenience wrapper around SafeProbScores that returns the
 // Class directly instead of an index.
 func (c *Classifier) ClassifySafe(document []string) (class Class, scores []float64, strict bool, err error) {
-	scores, inx, strict, err := c.SafeProbScores(document)
-	class = c.Classes[inx]
-	return
+	_ = "STUB: not implemented"
+	return *new(Class), nil, false, nil
 }
 
 // WordFrequencies returns a matrix of word frequencies that currently
@@ -562,135 +313,59 @@ func (c *Classifier) ClassifySafe(document []string) (class Class, scores []floa
 // word within the i-th class.
 // This method is safe for concurrent use.
 func (c *Classifier) WordFrequencies(words []string) (freqMatrix [][]float64) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	n, l := len(c.Classes), len(words)
-	freqMatrix = make([][]float64, n)
-	for i := range freqMatrix {
-		arr := make([]float64, l)
-		data := c.datas[c.Classes[i]]
-		for j := range arr {
-			arr[j] = data.getWordProb(words[j])
-		}
-		freqMatrix[i] = arr
-	}
-	return
+	_ = "STUB: not implemented"
+	return nil
 }
 
 // WordsByClass returns a map of words and their probability of
 // appearing in the given class.
 // This method is safe for concurrent use.
 func (c *Classifier) WordsByClass(class Class) (freqMap map[string]float64) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	freqMap = make(map[string]float64)
-	for word, cnt := range c.datas[class].Freqs {
-		freqMap[word] = float64(cnt) / float64(c.datas[class].Total)
-	}
-	return freqMap
+	_ = "STUB: not implemented"
+	return nil
 }
-
 
 // WriteToFile serializes this classifier to a file.
 // This method is safe for concurrent use.
-func (c *Classifier) WriteToFile(name string) error {
-	file, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	return c.writeGobLocked(file)
-}
+func (c *Classifier) WriteToFile(name string) error { _ = "STUB: not implemented"; return nil }
 
 // WriteClassesToFile writes all classes to files.
 // This method is safe for concurrent use.
 func (c *Classifier) WriteClassesToFile(rootPath string) error {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	for name := range c.datas {
-		if err := c.writeClassToFileLocked(name, rootPath); err != nil {
-			return err
-		}
-	}
+	_ = "STUB: not implemented"
 	return nil
 }
 
 // WriteClassToFile writes a single class to file.
 // This method is safe for concurrent use.
 func (c *Classifier) WriteClassToFile(name Class, rootPath string) error {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.writeClassToFileLocked(name, rootPath)
+	_ = "STUB: not implemented"
+	return nil
 }
 
 // writeClassToFileLocked writes a single class to file (caller must hold lock).
 func (c *Classifier) writeClassToFileLocked(name Class, rootPath string) error {
-	data := c.datas[name]
-	fileName := filepath.Join(rootPath, string(name))
-	file, err := os.OpenFile(fileName, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	return gob.NewEncoder(file).Encode(data)
+	_ = "STUB: not implemented"
+	return nil
 }
-
 
 // WriteGob serializes this classifier to GOB and writes to Writer.
 // This method is safe for concurrent use.
-func (c *Classifier) WriteGob(w io.Writer) (err error) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.writeGobLocked(w)
-}
+func (c *Classifier) WriteGob(w io.Writer) (err error) { _ = "STUB: not implemented"; return nil }
 
 // writeGobLocked serializes this classifier to GOB (caller must hold lock).
-func (c *Classifier) writeGobLocked(w io.Writer) (err error) {
-	enc := gob.NewEncoder(w)
-	err = enc.Encode(&serializableClassifier{c.Classes, c.learned, int(c.seen), c.datas, c.tfIdf, c.DidConvertTfIdf})
-	return
-}
-
+func (c *Classifier) writeGobLocked(w io.Writer) (err error) { _ = "STUB: not implemented"; return nil }
 
 // ReadClassFromFile loads existing class data from a
 // file.
 // This method is safe for concurrent use.
 func (c *Classifier) ReadClassFromFile(class Class, location string) (err error) {
-	fileName := filepath.Join(location, string(class))
-	file, err := os.Open(fileName)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-
-	dec := gob.NewDecoder(file)
-	w := new(classData)
-	err = dec.Decode(w)
-	if err != nil {
-		return err
-	}
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.learned++
-	c.datas[class] = w
-	return
+	_ = "STUB: not implemented"
+	return nil
 }
 
 // findMax finds the maximum of a set of scores; if the
 // maximum is strict -- that is, it is the single unique
 // maximum from the set -- then strict has return value
 // true. Otherwise it is false.
-func findMax(scores []float64) (inx int, strict bool) {
-	inx = 0
-	strict = true
-	for i := 1; i < len(scores); i++ {
-		if scores[inx] < scores[i] {
-			inx = i
-			strict = true
-		} else if scores[inx] == scores[i] {
-			strict = false
-		}
-	}
-	return
-}
+func findMax(scores []float64) (inx int, strict bool) { _ = "STUB: not implemented"; return 0, false }
